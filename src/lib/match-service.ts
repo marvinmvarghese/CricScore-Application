@@ -35,7 +35,85 @@ export async function fetchRawBalls(matchId: string): Promise<BallRow[]> {
     throw error;
   }
 
-  return (data ?? []) as BallRow[];
+  return (data ?? []).map((row) => normalizeBallRow(row as Record<string, unknown>));
+}
+
+function normalizeBallRow(row: Record<string, unknown>): BallRow {
+  const extraType =
+    row.extra_type === "wide" ||
+    row.extra_type === "no_ball" ||
+    row.extra_type === "bye" ||
+    row.extra_type === "leg_bye"
+      ? row.extra_type
+      : null;
+
+  const legacyRuns = typeof row.runs === "number" ? row.runs : 0;
+  const runsTotal = typeof row.runs_total === "number" ? row.runs_total : legacyRuns;
+  const runsBat =
+    typeof row.runs_bat === "number"
+      ? row.runs_bat
+      : extraType === "wide" || extraType === "bye" || extraType === "leg_bye"
+        ? 0
+        : extraType === "no_ball"
+          ? Math.max(runsTotal - 1, 0)
+          : runsTotal;
+
+  return {
+    id: String(row.id ?? ""),
+    match_id: String(row.match_id ?? ""),
+    event_index: typeof row.event_index === "number" ? row.event_index : 0,
+    innings_number: typeof row.innings_number === "number" ? row.innings_number : 1,
+    over_number: typeof row.over_number === "number" ? row.over_number : 0,
+    ball_number: typeof row.ball_number === "number" ? row.ball_number : 1,
+    runs_total: runsTotal,
+    runs_bat: runsBat,
+    wides:
+      typeof row.wides === "number"
+        ? row.wides
+        : extraType === "wide"
+          ? runsTotal
+          : 0,
+    no_balls:
+      typeof row.no_balls === "number"
+        ? row.no_balls
+        : extraType === "no_ball"
+          ? 1
+          : 0,
+    byes:
+      typeof row.byes === "number"
+        ? row.byes
+        : extraType === "bye"
+          ? runsTotal
+          : 0,
+    leg_byes:
+      typeof row.leg_byes === "number"
+        ? row.leg_byes
+        : extraType === "leg_bye"
+          ? runsTotal
+          : 0,
+    is_wicket: Boolean(row.is_wicket),
+    dismissal_type:
+      row.dismissal_type === "bowled" ||
+      row.dismissal_type === "caught" ||
+      row.dismissal_type === "lbw" ||
+      row.dismissal_type === "run_out" ||
+      row.dismissal_type === "stumped" ||
+      row.dismissal_type === "hit_wicket" ||
+      row.dismissal_type === "retired_out" ||
+      row.dismissal_type === "obstructing_field" ||
+      row.dismissal_type === "timed_out"
+        ? row.dismissal_type
+        : null,
+    batsman_out_name: typeof row.batsman_out_name === "string" ? row.batsman_out_name : null,
+    fielder_name: typeof row.fielder_name === "string" ? row.fielder_name : null,
+    extra_type: extraType,
+    striker_name: String(row.striker_name ?? "Striker"),
+    non_striker_name: String(row.non_striker_name ?? "Non-striker"),
+    bowler_name: String(row.bowler_name ?? "Bowler"),
+    shot_zone: typeof row.shot_zone === "string" ? row.shot_zone : null,
+    commentary: typeof row.commentary === "string" ? row.commentary : null,
+    created_at: typeof row.created_at === "string" ? row.created_at : new Date(0).toISOString(),
+  };
 }
 
 export async function fetchMatchState(matchId: string): Promise<MatchState> {
