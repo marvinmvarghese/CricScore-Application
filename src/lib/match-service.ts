@@ -220,6 +220,7 @@ export async function appendBallEvent(matchId: string, payload: ScoreBallInput) 
     innings_number: context.inningsNumber,
     over_number: context.overNumber,
     ball_number: context.ballNumber,
+    runs: derived.runsTotal,
     runs_total: derived.runsTotal,
     runs_bat: derived.runsBat,
     wides: derived.wides,
@@ -276,6 +277,7 @@ export async function editBallEvent(matchId: string, payload: EditBallInput) {
   const { error } = await supabase
     .from("balls")
     .update({
+      runs: derived.runsTotal,
       runs_total: derived.runsTotal,
       runs_bat: derived.runsBat,
       wides: derived.wides,
