@@ -1,11 +1,17 @@
 import { z } from "zod";
 import type { BallRow, ExtraType, ScoreBallInput } from "@/lib/types";
+import { ballSummary } from "@/lib/match-engine";
 
 export const matchFormSchema = z
   .object({
+    title: z.string().trim().max(80).optional().or(z.literal("")),
     teamA: z.string().trim().min(1).max(40),
     teamB: z.string().trim().min(1).max(40),
+    tournamentName: z.string().trim().max(60).optional().or(z.literal("")),
+    scheduledAt: z.string().trim().max(40).optional().or(z.literal("")),
     oversLimit: z.coerce.number().int().min(1).max(50),
+    ballsPerOver: z.coerce.number().int().min(4).max(12),
+    wicketsPerInnings: z.coerce.number().int().min(1).max(11),
   })
   .superRefine((value, context) => {
     if (value.teamA.toLowerCase() === value.teamB.toLowerCase()) {
@@ -22,11 +28,28 @@ const playerNameSchema = z.string().trim().min(1).max(40);
 const scoringBaseSchema = z
   .object({
     runs: z.number().int().min(0).max(6),
+    totalRuns: z.number().int().min(0).max(12).nullable(),
     isWicket: z.boolean(),
-    extraType: z.enum(["wide", "no_ball"]).nullable(),
+    extraType: z.enum(["wide", "no_ball", "bye", "leg_bye"]).nullable(),
+    dismissalType: z
+      .enum([
+        "bowled",
+        "caught",
+        "lbw",
+        "run_out",
+        "stumped",
+        "hit_wicket",
+        "retired_out",
+        "obstructing_field",
+        "timed_out",
+      ])
+      .nullable(),
+    batsmanOutName: playerNameSchema.nullable(),
+    fielderName: playerNameSchema.nullable(),
     strikerName: playerNameSchema,
     nonStrikerName: playerNameSchema,
     bowlerName: playerNameSchema,
+    shotZone: z.string().trim().max(30).nullable(),
   })
   .superRefine((value, context) => {
     if (![0, 1, 2, 3, 4, 6].includes(value.runs)) {
@@ -42,6 +65,46 @@ const scoringBaseSchema = z
         code: z.ZodIssueCode.custom,
         message: "Striker and non-striker must be different players.",
         path: ["nonStrikerName"],
+      });
+    }
+
+    if ((value.extraType === "wide" || value.extraType === "no_ball") && value.totalRuns === null) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Enter total runs taken on this delivery.",
+        path: ["totalRuns"],
+      });
+    }
+
+    if (value.totalRuns !== null && value.extraType === null && value.totalRuns !== value.runs) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Total runs can be set only for wides/no-balls.",
+        path: ["totalRuns"],
+      });
+    }
+
+    if (value.isWicket && value.dismissalType === null) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Select dismissal type.",
+        path: ["dismissalType"],
+      });
+    }
+
+    if (value.isWicket && !value.batsmanOutName?.trim()) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Select batsman out.",
+        path: ["batsmanOutName"],
+      });
+    }
+
+    if (value.isWicket && value.dismissalType === "caught" && !value.fielderName?.trim()) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Fielder name is required for caught dismissals.",
+        path: ["fielderName"],
       });
     }
   });
@@ -74,22 +137,19 @@ export const manualPlayerContextSchema = z
 
 export const scoringButtons: Array<{
   label: string;
-  payload: Pick<ScoreBallInput, "runs" | "isWicket" | "extraType">;
+  payload: Pick<ScoreBallInput, "runs" | "extraType">;
   tone: "neutral" | "accent" | "warning";
 }> = [
-  { label: "0", payload: { runs: 0, isWicket: false, extraType: null }, tone: "neutral" },
-  { label: "1", payload: { runs: 1, isWicket: false, extraType: null }, tone: "neutral" },
-  { label: "2", payload: { runs: 2, isWicket: false, extraType: null }, tone: "neutral" },
-  { label: "3", payload: { runs: 3, isWicket: false, extraType: null }, tone: "neutral" },
-  { label: "4", payload: { runs: 4, isWicket: false, extraType: null }, tone: "accent" },
-  { label: "6", payload: { runs: 6, isWicket: false, extraType: null }, tone: "accent" },
-  { label: "Wide", payload: { runs: 0, isWicket: false, extraType: "wide" }, tone: "warning" },
-  {
-    label: "No-Ball",
-    payload: { runs: 0, isWicket: false, extraType: "no_ball" },
-    tone: "warning",
-  },
-  { label: "Wicket", payload: { runs: 0, isWicket: true, extraType: null }, tone: "warning" },
+  { label: "0", payload: { runs: 0, extraType: null }, tone: "neutral" },
+  { label: "1", payload: { runs: 1, extraType: null }, tone: "neutral" },
+  { label: "2", payload: { runs: 2, extraType: null }, tone: "neutral" },
+  { label: "3", payload: { runs: 3, extraType: null }, tone: "neutral" },
+  { label: "4", payload: { runs: 4, extraType: null }, tone: "accent" },
+  { label: "6", payload: { runs: 6, extraType: null }, tone: "accent" },
+  { label: "Wide", payload: { runs: 0, extraType: "wide" }, tone: "warning" },
+  { label: "No-Ball", payload: { runs: 0, extraType: "no_ball" }, tone: "warning" },
+  { label: "Bye", payload: { runs: 1, extraType: "bye" }, tone: "warning" },
+  { label: "Leg Bye", payload: { runs: 1, extraType: "leg_bye" }, tone: "warning" },
 ];
 
 export function isLegalDelivery(extraType: ExtraType) {
@@ -97,35 +157,9 @@ export function isLegalDelivery(extraType: ExtraType) {
 }
 
 export function runsOffBat(ball: BallRow) {
-  if (ball.extra_type === "wide") {
-    return 0;
-  }
-
-  if (ball.extra_type === "no_ball") {
-    return Math.max(ball.runs - 1, 0);
-  }
-
-  return ball.runs;
+  return ball.runs_bat;
 }
 
 export function getEventSummary(ball: BallRow) {
-  const offBat = runsOffBat(ball);
-
-  if (ball.extra_type === "wide") {
-    return ball.runs > 1 ? `Wd+${ball.runs - 1}` : "Wd";
-  }
-
-  if (ball.extra_type === "no_ball") {
-    return ball.runs > 1 ? `Nb+${offBat}` : "Nb";
-  }
-
-  if (ball.is_wicket && ball.runs === 0) {
-    return "W";
-  }
-
-  if (ball.is_wicket) {
-    return `${ball.runs}W`;
-  }
-
-  return String(ball.runs);
+  return ballSummary(ball);
 }

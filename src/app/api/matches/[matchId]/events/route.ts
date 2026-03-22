@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { deleteBallSchema, editBallSchema, scoreBallSchema } from "@/lib/scoring";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
-import type { RpcMatchState } from "@/lib/types";
+import {
+  appendBallEvent,
+  deleteBallEvent,
+  editBallEvent,
+  ensureCanEdit,
+  fetchRawMatch,
+} from "@/lib/match-service";
 import { getErrorMessage } from "@/lib/error-message";
 
 type RouteProps = {
@@ -15,23 +20,11 @@ export async function POST(request: Request, { params }: RouteProps) {
     const body = await request.json();
     const payload = scoreBallSchema.parse(body);
     const { matchId } = await params;
-    const supabase = getSupabaseServerClient();
-
-    const { data, error } = await supabase.rpc("apply_ball_event", {
-      p_match_id: matchId,
-      p_runs: payload.runs,
-      p_is_wicket: payload.isWicket,
-      p_extra_type: payload.extraType,
-      p_striker_name: payload.strikerName,
-      p_non_striker_name: payload.nonStrikerName,
-      p_bowler_name: payload.bowlerName,
-    });
-
-    if (error) {
-      throw error;
-    }
-
-    return NextResponse.json({ match: data as RpcMatchState });
+    const editorToken = new URL(request.url).searchParams.get("editor");
+    const match = await fetchRawMatch(matchId);
+    ensureCanEdit(match, editorToken);
+    const state = await appendBallEvent(matchId, payload);
+    return NextResponse.json(state);
   } catch (error) {
     return NextResponse.json(
       {
@@ -47,24 +40,11 @@ export async function PATCH(request: Request, { params }: RouteProps) {
     const body = await request.json();
     const payload = editBallSchema.parse(body);
     const { matchId } = await params;
-    const supabase = getSupabaseServerClient();
-
-    const { data, error } = await supabase.rpc("edit_ball_event", {
-      p_match_id: matchId,
-      p_ball_id: payload.ballId,
-      p_runs: payload.runs,
-      p_is_wicket: payload.isWicket,
-      p_extra_type: payload.extraType,
-      p_striker_name: payload.strikerName,
-      p_non_striker_name: payload.nonStrikerName,
-      p_bowler_name: payload.bowlerName,
-    });
-
-    if (error) {
-      throw error;
-    }
-
-    return NextResponse.json({ match: data as RpcMatchState });
+    const editorToken = new URL(request.url).searchParams.get("editor");
+    const match = await fetchRawMatch(matchId);
+    ensureCanEdit(match, editorToken);
+    const state = await editBallEvent(matchId, payload);
+    return NextResponse.json(state);
   } catch (error) {
     return NextResponse.json(
       {
@@ -80,18 +60,11 @@ export async function DELETE(request: Request, { params }: RouteProps) {
     const body = await request.json();
     const payload = deleteBallSchema.parse(body);
     const { matchId } = await params;
-    const supabase = getSupabaseServerClient();
-
-    const { data, error } = await supabase.rpc("delete_ball_event", {
-      p_match_id: matchId,
-      p_ball_id: payload.ballId,
-    });
-
-    if (error) {
-      throw error;
-    }
-
-    return NextResponse.json({ match: data as RpcMatchState });
+    const editorToken = new URL(request.url).searchParams.get("editor");
+    const match = await fetchRawMatch(matchId);
+    ensureCanEdit(match, editorToken);
+    const state = await deleteBallEvent(matchId, payload.ballId);
+    return NextResponse.json(state);
   } catch (error) {
     return NextResponse.json(
       {

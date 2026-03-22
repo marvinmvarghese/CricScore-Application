@@ -11,5 +11,5 @@ export default async function ScoreboardPage({ params }: ScoreboardPageProps) {
   const { matchId } = await params;
   const initialState = await fetchMatchState(matchId);
 
-  return <MatchShell initialState={initialState} readOnly />;
+  return <MatchShell initialState={initialState} canEdit={false} editorToken={null} />;
 }

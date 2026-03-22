@@ -1,34 +1,56 @@
-# CricScore
+# CricScore Pro
 
-Minimal, production-oriented realtime cricket scoring with public match URLs and zero authentication.
+Production-grade cricket scoring ecosystem built with Next.js + Supabase.
 
-## Stack
+## Highlights
 
-- Next.js App Router
-- React + TypeScript
+- Two-innings real match flow with strict cricket logic
+- Ball-by-ball scoring with wides, no-balls, byes, leg byes, wickets, dismissal details
+- Intelligent prompts:
+  - wides/no-balls force `Enter total runs taken on this delivery`
+  - wicket flow captures dismissal type, batter out, fielder (for caught)
+  - end-over prompt forces next bowler
+  - wicket on over-ending ball prompts next batter first, then bowler
+- Strike and over rules:
+  - odd runs rotate strike
+  - even runs keep strike
+  - over completion rotates strike
+  - wides/no-balls are not legal deliveries
+- Full recomputation after undo/edit/delete from ball history
+- Role-based editing:
+  - public link is view-only
+  - creator link and scorer link can edit
+- Professional scorecard and live commentary
+- Analytics:
+  - worm graph
+  - Manhattan graph
+  - run-rate trend
+  - wagon-wheel shot-zone summary
+- Match awards:
+  - Player of the Match
+  - Best batsman
+  - Best bowler
+  - MVP
+- Match history and dedicated match pages
+- Tournament/community-ready schema (fixtures, player profiles, achievements)
+
+## Tech Stack
+
+- Next.js App Router + React + TypeScript
 - Tailwind CSS
 - Supabase Postgres + Realtime
-- Vercel-ready frontend deployment
-
-## What it does
-
-- Starts a match instantly from `/start`
-- Generates a short public match URL
-- Records every delivery as a ball event
-- Applies cricket scoring rules for legal balls, wides, and no-balls
-- Pushes live score updates to all connected viewers through Supabase Realtime
-- Offers both a scorer view and a read-only scoreboard view
 
 ## Routes
 
-- `/` marketing-style landing page
-- `/start` public match setup form
-- `/match/[matchId]` live scoring interface
-- `/match/[matchId]/scoreboard` read-only public scoreboard
+- `/` Home
+- `/start` Create match
+- `/matches` Match history
+- `/match/[matchId]` Match page (view-only unless `?editor=<token>`)
+- `/match/[matchId]/scoreboard` Professional read-only scoreboard
 
 ## Environment
 
-Create `.env.local` from `.env.example`:
+Create `.env.local`:
 
 ```bash
 cp .env.example .env.local
@@ -43,12 +65,10 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 
 ## Supabase setup
 
-1. Create a new Supabase project.
-2. Open the SQL editor.
-3. Run [`supabase/schema.sql`](/Users/marvinmvarghese/Downloads/CricScore/supabase/schema.sql).
+1. Create a Supabase project.
+2. Open SQL editor.
+3. Run [supabase/schema.sql](/Users/marvinmvarghese/Downloads/My Projects/CricScore Codex/supabase/schema.sql).
 4. Confirm Realtime is enabled for `matches` and `balls`.
-
-The schema intentionally uses public policies because the product requirement is zero-auth public access.
 
 ## Local development
 
@@ -59,43 +79,8 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-## Deployment
-
-1. Push the project to GitHub.
-2. Import it into Vercel.
-3. Add the same two public Supabase environment variables in Vercel.
-4. Deploy.
-
-## Data model
-
-### `matches`
-
-- `id`
-- `team_a`
-- `team_b`
-- `overs_limit`
-- `total_runs`
-- `wickets`
-- `current_over`
-- `current_ball`
-- `created_at`
-- `updated_at`
-
-### `balls`
-
-- `id`
-- `match_id`
-- `event_index`
-- `over_number`
-- `ball_number`
-- `runs`
-- `is_wicket`
-- `extra_type`
-- `created_at`
-
 ## Notes
 
-- Wides and no-balls add one extra run and do not increment the legal ball count.
-- The scoring RPC in Supabase updates the match row and inserts the ball event in one transaction.
-- Match completion locks scoring when the overs limit is reached or 10 wickets have fallen.
-# CricScore-Application
+- The app now uses server-side TypeScript recomputation for match state instead of SQL RPC scoring functions.
+- Editing endpoints require an editor token in query string.
+- Public viewers can watch live without refresh using Supabase Realtime.

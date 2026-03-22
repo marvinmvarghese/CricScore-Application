@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
-import type { RpcMatchState } from "@/lib/types";
+import { ensureCanEdit, fetchRawMatch, undoLastBall } from "@/lib/match-service";
 import { getErrorMessage } from "@/lib/error-message";
 
 type RouteProps = {
@@ -9,20 +8,14 @@ type RouteProps = {
   }>;
 };
 
-export async function POST(_: Request, { params }: RouteProps) {
+export async function POST(request: Request, { params }: RouteProps) {
   try {
     const { matchId } = await params;
-    const supabase = getSupabaseServerClient();
-
-    const { data, error } = await supabase.rpc("undo_last_ball", {
-      p_match_id: matchId,
-    });
-
-    if (error) {
-      throw error;
-    }
-
-    return NextResponse.json({ match: data as RpcMatchState });
+    const editorToken = new URL(request.url).searchParams.get("editor");
+    const match = await fetchRawMatch(matchId);
+    ensureCanEdit(match, editorToken);
+    const state = await undoLastBall(matchId);
+    return NextResponse.json(state);
   } catch (error) {
     return NextResponse.json(
       {

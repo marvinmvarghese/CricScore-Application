@@ -13,9 +13,14 @@ export function SetupForm() {
     setError(null);
 
     const payload = matchFormSchema.safeParse({
+      title: formData.get("title"),
       teamA: formData.get("teamA"),
       teamB: formData.get("teamB"),
+      tournamentName: formData.get("tournamentName"),
+      scheduledAt: formData.get("scheduledAt"),
       oversLimit: formData.get("oversLimit"),
+      ballsPerOver: formData.get("ballsPerOver"),
+      wicketsPerInnings: formData.get("wicketsPerInnings"),
     });
 
     if (!payload.success) {
@@ -33,14 +38,22 @@ export function SetupForm() {
         body: JSON.stringify(payload.data),
       });
 
-      const result = (await response.json()) as { matchId?: string; error?: string };
+      const result = (await response.json()) as {
+        matchId?: string;
+        creatorToken?: string;
+        scorerToken?: string;
+        editorUrl?: string;
+        scorerUrl?: string;
+        publicUrl?: string;
+        error?: string;
+      };
 
-      if (!response.ok || !result.matchId) {
+      if (!response.ok || !result.matchId || !result.creatorToken) {
         setError(result.error ?? "Unable to create match right now.");
         return;
       }
 
-      router.push(`/match/${result.matchId}`);
+      router.push(`/match/${result.matchId}?editor=${result.creatorToken}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -48,6 +61,18 @@ export function SetupForm() {
 
   return (
     <form action={submit} className="space-y-5">
+      <div className="space-y-2">
+        <label htmlFor="title" className="text-sm font-medium text-slate-200">
+          Match title (optional)
+        </label>
+        <input
+          id="title"
+          name="title"
+          placeholder="Weekend League Match 7"
+          className="w-full rounded-2xl border border-white/10 bg-white/6 px-4 py-3 text-base text-white outline-none ring-0 transition placeholder:text-slate-400 focus:border-amber-300/60 focus:bg-white/8"
+        />
+      </div>
+
       <div className="space-y-2">
         <label htmlFor="teamA" className="text-sm font-medium text-slate-200">
           Team A
@@ -73,6 +98,30 @@ export function SetupForm() {
       </div>
 
       <div className="space-y-2">
+        <label htmlFor="tournamentName" className="text-sm font-medium text-slate-200">
+          Tournament (optional)
+        </label>
+        <input
+          id="tournamentName"
+          name="tournamentName"
+          placeholder="City T20 Cup"
+          className="w-full rounded-2xl border border-white/10 bg-white/6 px-4 py-3 text-base text-white outline-none ring-0 transition placeholder:text-slate-400 focus:border-amber-300/60 focus:bg-white/8"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <label htmlFor="scheduledAt" className="text-sm font-medium text-slate-200">
+          Scheduled start (optional)
+        </label>
+        <input
+          id="scheduledAt"
+          name="scheduledAt"
+          type="datetime-local"
+          className="w-full rounded-2xl border border-white/10 bg-white/6 px-4 py-3 text-base text-white outline-none ring-0 transition placeholder:text-slate-400 focus:border-amber-300/60 focus:bg-white/8"
+        />
+      </div>
+
+      <div className="space-y-2">
         <label htmlFor="oversLimit" className="text-sm font-medium text-slate-200">
           Overs limit
         </label>
@@ -83,6 +132,36 @@ export function SetupForm() {
           min={1}
           max={50}
           defaultValue={20}
+          className="w-full rounded-2xl border border-white/10 bg-white/6 px-4 py-3 text-base text-white outline-none ring-0 transition placeholder:text-slate-400 focus:border-amber-300/60 focus:bg-white/8"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <label htmlFor="ballsPerOver" className="text-sm font-medium text-slate-200">
+          Balls per over
+        </label>
+        <input
+          id="ballsPerOver"
+          name="ballsPerOver"
+          type="number"
+          min={4}
+          max={12}
+          defaultValue={6}
+          className="w-full rounded-2xl border border-white/10 bg-white/6 px-4 py-3 text-base text-white outline-none ring-0 transition placeholder:text-slate-400 focus:border-amber-300/60 focus:bg-white/8"
+        />
+      </div>
+
+      <div className="space-y-2">
+        <label htmlFor="wicketsPerInnings" className="text-sm font-medium text-slate-200">
+          Wickets per innings
+        </label>
+        <input
+          id="wicketsPerInnings"
+          name="wicketsPerInnings"
+          type="number"
+          min={1}
+          max={11}
+          defaultValue={10}
           className="w-full rounded-2xl border border-white/10 bg-white/6 px-4 py-3 text-base text-white outline-none ring-0 transition placeholder:text-slate-400 focus:border-amber-300/60 focus:bg-white/8"
         />
       </div>
